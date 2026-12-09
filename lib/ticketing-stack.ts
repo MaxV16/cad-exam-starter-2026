@@ -12,11 +12,13 @@ import { generateBatch } from "../shared/util";
 import * as custom from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
 
+
+
 export class TicketingStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
 
-    // Tables
+    //Tables
 
     const eventsTable = new dynamodb.Table(this, "EventsTable", {
       billingMode: dynamodb.BillingMode.PAY_PER_REQUEST,
@@ -48,7 +50,7 @@ export class TicketingStack extends cdk.Stack {
       }),
     });
 
-    // Integration infrastructure
+    //Integration infrastructure
 
     const ticketingTopic = new sns.Topic(this, "TicketingTopic", {
       displayName: "Ticketing topic",
@@ -58,7 +60,7 @@ export class TicketingStack extends cdk.Stack {
       receiveMessageWaitTime: cdk.Duration.seconds(10),
     });
 
-    // Lambda functions
+    //Lambda functions
 
     const lambdaA = new lambdanode.NodejsFunction(this, "lambdaA", {
       runtime: lambda.Runtime.NODEJS_22_X,
@@ -103,18 +105,24 @@ export class TicketingStack extends cdk.Stack {
       },
     });
 
-    // Subscriptions
+    //Subscriptions
 
     ticketingTopic.addSubscription(
       new subs.LambdaSubscription(lambdaA, {
+        // only allow valid event types through
+        filterPolicy: {
+          event_type: sns.SubscriptionFilter.stringFilter({
+            allowlist: ["Concert", "Comedy", "Sport"],
+          }),
+        },
       })
     );
 
-    // Permissions
+    //Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
 
-    // Output
+    //Output
 
     new cdk.CfnOutput(this, "TicketingTopicArn", {
       value: ticketingTopic.topicArn,
