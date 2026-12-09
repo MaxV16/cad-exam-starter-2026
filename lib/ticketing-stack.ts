@@ -12,7 +12,6 @@ import { generateBatch } from "../shared/util";
 import * as custom from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
 
-
 export class TicketingStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -31,6 +30,7 @@ export class TicketingStack extends cdk.Stack {
       partitionKey: { name: "orderId", type: dynamodb.AttributeType.NUMBER },
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       tableName: "Orders",
+      stream: dynamodb.StreamViewType.NEW_IMAGE,
     });
 
     new custom.AwsCustomResource(this, "eventsddbInitData", {
@@ -108,6 +108,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: eventsTable.tableName,
         REGION: "eu-west-1",
       },
     });
@@ -152,10 +153,19 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    //run lambdaD when a new order is added
+    lambdaD.addEventSource(
+      new events.DynamoEventSource(ordersTable, {
+        startingPosition: lambda.StartingPosition.TRIM_HORIZON,
+        batchSize: 5,
+      })
+    );
+
     //Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
     ordersTable.grantReadWriteData(lambdaC);
+    eventsTable.grantReadWriteData(lambdaD);
 
     //Output
 
