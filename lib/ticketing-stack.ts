@@ -12,6 +12,7 @@ import { generateBatch } from "../shared/util";
 import * as custom from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
 
+
 export class TicketingStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -96,6 +97,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: ordersTable.tableName,
         REGION: "eu-west-1",
       },
     });
@@ -123,6 +125,19 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    ticketingTopic.addSubscription(
+      new subs.SqsSubscription(ordersQueue, {
+        //orders have a detail.eventId, events do not
+        filterPolicyWithMessageBody: {
+          detail: sns.FilterOrPolicy.policy({
+            eventId: sns.FilterOrPolicy.filter(
+              sns.SubscriptionFilter.existsFilter()
+            ),
+          }),
+        },
+      })
+    );
+
     //Event sources
 
     lambdaB.addEventSource(
@@ -131,9 +146,16 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    lambdaC.addEventSource(
+      new events.SqsEventSource(ordersQueue, {
+        batchSize: 10,
+      })
+    );
+
     //Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
+    ordersTable.grantReadWriteData(lambdaC);
 
     //Output
 
