@@ -12,8 +12,6 @@ import { generateBatch } from "../shared/util";
 import * as custom from "aws-cdk-lib/custom-resources";
 import { Construct } from "constructs";
 
-
-
 export class TicketingStack extends cdk.Stack {
   constructor(scope: Construct, id: string, props?: cdk.StackProps) {
     super(scope, id, props);
@@ -60,6 +58,11 @@ export class TicketingStack extends cdk.Stack {
       receiveMessageWaitTime: cdk.Duration.seconds(10),
     });
 
+    //queue for events that lambdaA rejects
+    const failedEventsQueue = new sqs.Queue(this, "FailedEventsQ", {
+      receiveMessageWaitTime: cdk.Duration.seconds(10),
+    });
+
     //Lambda functions
 
     const lambdaA = new lambdanode.NodejsFunction(this, "lambdaA", {
@@ -68,6 +71,8 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       retryAttempts: 0,
+      // send failed events to the queue
+      onFailure: new destinations.SqsDestination(failedEventsQueue),
       environment: {
         TABLE_NAME: eventsTable.tableName,
         REGION: "eu-west-1",
@@ -115,6 +120,14 @@ export class TicketingStack extends cdk.Stack {
             allowlist: ["Concert", "Comedy", "Sport"],
           }),
         },
+      })
+    );
+
+    //Event sources
+
+    lambdaB.addEventSource(
+      new events.SqsEventSource(failedEventsQueue, {
+        batchSize: 5,
       })
     );
 
